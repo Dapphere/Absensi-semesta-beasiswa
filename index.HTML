@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Absensi QR dengan User Management</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    /* Reset & font */
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+      min-height: 100vh;
+      margin: 0;
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 40px 20px;
+    }
+
+    .container {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+      max-width: 420px;
+      width: 100%;
+      padding: 30px 25px;
+    }
+
+    h2, h3, h4 {
+      text-align: center;
+      color: #444;
+      margin-bottom: 15px;
+    }
+
+    input[type=text], input[type=password] {
+      width: 100%;
+      padding: 12px 15px;
+      margin: 8px 0 15px 0;
+      border: 1.5px solid #ccc;
+      border-radius: 6px;
+      font-size: 16px;
+      transition: 0.3s;
+    }
+
+    input[type=text]:focus, input[type=password]:focus {
+      border-color: #2575fc;
+      outline: none;
+      box-shadow: 0 0 6px #2575fcaa;
+    }
+
+    button {
+      background-color: #2575fc;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 17px;
+      width: 100%;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      margin-bottom: 20px;
+    }
+
+    button:hover {
+      background-color: #185fdb;
+    }
+
+    #downloadBtn {
+      width: auto;
+      padding: 10px 25px;
+      margin: 10px auto 20px;
+      display: block;
+      font-weight: 600;
+    }
+
+    #loginMsg, #addUserMsg, #scanMsg {
+      font-weight: 600;
+      text-align: center;
+      min-height: 24px;
+    }
+
+    #loginMsg.error, #addUserMsg.error, #scanMsg.error {
+      color: #d93025;
+    }
+
+    #loginMsg.success, #addUserMsg.success, #scanMsg.success {
+      color: #188038;
+    }
+
+    #qrcode {
+      margin: 20px auto;
+      width: 200px;
+      height: 200px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 10px 8px;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    thead {
+      background-color: #2575fc;
+      color: white;
+    }
+
+    /* Toggle Forms */
+    .form-switch {
+      font-size: 14px;
+      color: #2575fc;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      margin-bottom: 25px;
+      text-decoration: underline;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- LOGIN FORM -->
+    <div id="loginForm">
+      <h2>Login Pengguna</h2>
+      <input type="text" id="username" placeholder="Username" autocomplete="username" />
+      <input type="password" id="password" placeholder="Password" autocomplete="current-password" />
+      <button onclick="login()">Login</button>
+      <p id="loginMsg" class="error"></p>
+      <p class="form-switch" onclick="switchToAddUser()">Belum punya akun? Daftar di sini</p>
+    </div>
+
+    <!-- ADD USER FORM -->
+    <div id="addUserForm" style="display:none;">
+      <h2>Tambah User Baru</h2>
+      <input type="text" id="newUsername" placeholder="Username baru" autocomplete="off" />
+      <input type="password" id="newPassword" placeholder="Password baru" autocomplete="new-password" />
+      <button onclick="addUser()">Daftar</button>
+      <p id="addUserMsg"></p>
+      <p class="form-switch" onclick="switchToLogin()">Sudah punya akun? Login di sini</p>
+    </div>
+
+    <!-- ABSEN SECTION -->
+    <div id="absenSection" style="display:none;">
+      <h3>Selamat datang, <span id="loggedInUser"></span>!</h3>
+
+      <div id="qrcodeSection">
+        <p>QR Code Anda:</p>
+        <div id="qrcode"></div>
+        <button id="downloadBtn" onclick="downloadQRCode()">Download QR Code</button>
+      </div>
+
+      <p id="scanMsg" class="success"></p>
+
+      <h4>Daftar Kehadiran Hari Ini</h4>
+      <table>
+        <thead>
+          <tr><th>No</th><th>Nama</th><th>Waktu Absen</th></tr>
+        </thead>
+        <tbody id="absenTableBody"></tbody>
+      </table>
+      <button onclick="logout()" style="margin-top:20px; background:#d93025;">Logout</button>
+    </div>
+
+  </div>
+
+<script>
+  // ======= DATA USER =======
+  let users = [
+    { username: "daffa", password: "daffa123" },
+    { username: "lisha", password: "lisha123" }
+  ];
+
+  let absensi = [];
+  let qrUsername = "";
+
+  // Tampilkan login form saat awal
+  document.getElementById("loginForm").style.display = "block";
+
+  function switchToAddUser() {
+    clearMessages();
+    document.getElementById("loginForm").style.display = "none";
+    document.getElementById("addUserForm").style.display = "block";
+  }
+
+  function switchToLogin() {
+    clearMessages();
+    document.getElementById("addUserForm").style.display = "none";
+    document.getElementById("loginForm").style.display = "block";
+  }
+
+  function clearMessages() {
+    document.getElementById("loginMsg").textContent = "";
+    document.getElementById("addUserMsg").textContent = "";
+    document.getElementById("scanMsg").textContent = "";
+  }
+
+  function login() {
+    clearMessages();
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value;
+
+    if(!username || !password) {
+      document.getElementById("loginMsg").textContent = "Mohon isi username dan password!";
+      document.getElementById("loginMsg").className = "error";
+      return;
+    }
+
+    const user = users.find(u => u.username === username && u.password === password);
+
+    if (user) {
+      sessionStorage.setItem("loggedInUser", username);
+      showAbsenPage(username);
+    } else {
+      document.getElementById("loginMsg").textContent = "Username atau password salah!";
+      document.getElementById("loginMsg").className = "error";
+    }
+  }
+
+  function addUser() {
+    clearMessages();
+    const newUsername = document.getElementById("newUsername").value.trim();
+    const newPassword = document.getElementById("newPassword").value;
+
+    if(!newUsername || !newPassword) {
+      document.getElementById("addUserMsg").textContent = "Mohon isi username dan password!";
+      document.getElementById("addUserMsg").className = "error";
+      return;
+    }
+
+    if(users.some(u => u.username === newUsername)) {
+      document.getElementById("addUserMsg").textContent = "Username sudah digunakan, coba yang lain.";
+      document.getElementById("addUserMsg").className = "error";
+      return;
+    }
+
+    users.push({ username: newUsername, password: newPassword });
+    document.getElementById("addUserMsg").textContent = "User berhasil ditambahkan. Silakan login.";
+    document.getElementById("addUserMsg").className = "success";
+
+    // Kosongkan input
+    document.getElementById("newUsername").value = "";
+    document.getElementById("newPassword").value = "";
+
+    // Otomatis switch ke login form setelah 2 detik
+    setTimeout(() => {
+      switchToLogin();
+    }, 2000);
+  }
+
+  function showAbsenPage(username) {
+    document.getElementById("loginForm").style.display = "none";
+    document.getElementById("addUserForm").style.display = "none";
+    document.getElementById("absenSection").style.display = "block";
+    document.getElementById("loggedInUser").textContent = username;
+
+    qrUsername = username;
+    generateQRCode(username);
+    absen(username);
+  }
+
+  function getToday() {
+    return new Date().toISOString().split("T")[0];
+  }
+
+  function absen(nama) {
+    const hariIni = getToday();
+    const sudahAbsen = absensi.some(item => item.nama === nama && item.tanggal === hariIni);
+    const scanMsg = document.getElementById("scanMsg");
+
+    if (sudahAbsen) {
+      scanMsg.textContent = `${nama} sudah absen hari ini.`;
+      scanMsg.className = "error";
+      return;
+    }
+
+    const waktu = new Date().toLocaleString("id-ID");
+    absensi.push({ nama, waktu, tanggal: hariIni });
+
+    scanMsg.textContent = `Absen berhasil untuk ${nama}`;
+    scanMsg.className = "success";
+    tampilkanAbsensi();
+  }
+
+  function tampilkanAbsensi() {
+    const tbody = document.getElementById("absenTableBody");
+    tbody.innerHTML = "";
+
+    const hariIni = getToday();
+    const dataHariIni = absensi.filter(item => item.tanggal === hariIni);
+
+    dataHariIni.forEach((data, index) => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${data.nama}</td>
+          <td>${data.waktu}</td>
+        </tr>
+      `;
+    });
+  }
+
+  function generateQRCode(nama) {
+    const qrContainer = document.getElementById("qrcode");
+    qrContainer.innerHTML = "";
+
+    new QRCode(qrContainer, {
+      text: nama,
+      width: 200,
+      height: 200
+    });
+  }
+
+  function downloadQRCode() {
+    const img = document.querySelector("#qrcode img");
+    if (!img) {
+      alert("QR Code belum tersedia.");
+      return;
+    }
+
+    const link = document.createElement("a");
+    link.href = img.src;
+    link.download = `qr-${qrUsername}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  function logout() {
+    sessionStorage.removeItem("loggedInUser");
+    document.getElementById("absenSection").style.display = "none";
+    document.getElementById("loginForm").style.display = "block";
+    clearMessages();
+
+    // Clear login inputs
+    document.getElementById("username").value = "";
+    document.getElementById("password").value = "";
+  }
+
+  // Jika sudah login sebelumnya, otomatis tampilkan absen page
+  window.onload = () => {
+    const loggedUser = sessionStorage.getItem("loggedInUser");
+    if(loggedUser) {
+      showAbsenPage(loggedUser);
+    } else {
+      document.getElementById("loginForm").style.display = "block";
+    }
+  }
+</script>
+
+</body>
+</html>
